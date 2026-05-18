@@ -1,0 +1,9 @@
+# rules.txt — Her satır bir kural. '#' ile başlayan satırlar yorum satırıdır.
+# Bu dosyayı ihtiyacınıza göre düzenleyin.
+#
+# Örnek kurallar:
+# 1. TableName boş olamaz.
+# 2. SchemaName "dbo" veya "staging" olmalıdır.
+# 3. LocationName tanımlı lokasyon listesinde bulunmalıdır.
+#
+# Kurallarınızı buraya yazın:
