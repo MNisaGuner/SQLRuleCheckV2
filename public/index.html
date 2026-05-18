@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SQL Kural Denetleyici</title>
+<style>
+:root {
+  --bg:    #06080f;
+  --panel: #0c1019;
+  --card:  #0f1520;
+  --card2: #151e2d;
+  --brd:   #1c2638;
+  --txt:   #d6e4f5;
+  --sub:   #7a9ab8;
+  --mute:  #3d5470;
+  --acc:   #3d7ff5;
+  --ag:    rgba(61,127,245,.25);
+  --gr:    #18c97a;
+  --grg:   rgba(24,201,122,.2);
+  --rd:    #f05050;
+  --rdg:   rgba(240,80,80,.2);
+  --am:    #f0a020;
+  --amg:   rgba(240,160,32,.2);
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+  background:var(--bg);color:var(--txt);
+  min-height:100vh;padding:36px 20px 80px;
+  display:flex;align-items:flex-start;justify-content:center;
+}
+.app{width:100%;max-width:840px;}
+
+/* topbar */
+.topbar{display:flex;align-items:center;gap:10px;margin-bottom:28px;}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mute);flex-shrink:0;transition:background .3s,box-shadow .3s;}
+.dot.idle   {background:var(--mute);}
+.dot.running{background:var(--acc);box-shadow:0 0 0 4px var(--ag);animation:pulse 1.3s ease infinite;}
+.dot.done   {background:var(--gr);box-shadow:0 0 0 4px var(--grg);}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 2px var(--ag)}50%{box-shadow:0 0 0 7px var(--ag)}}
+.brand  {font-size:1.1rem;font-weight:600;letter-spacing:-.02em;}
+.lastrun{margin-left:auto;font-size:.72rem;color:var(--mute);}
+
+/* panel */
+.panel{background:var(--panel);border:1px solid var(--brd);border-radius:16px;padding:20px;margin-bottom:14px;}
+
+/* controls */
+.ctrl{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;}
+.f  {display:flex;flex-direction:column;gap:5px;}
+.fl {font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);}
+.f-p{flex:0 0 auto;}
+.f-m{flex:1;min-width:155px;}
+.f-k{flex:2;min-width:175px;}
+
+select,input{
+  background:var(--card2);border:1px solid var(--brd);border-radius:8px;
+  color:var(--txt);font-size:.83rem;padding:0 12px;height:36px;
+  outline:none;transition:border-color .15s;
+}
+select{
+  appearance:none;padding-right:30px;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%233d5470'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 10px center;
+}
+select:focus,input:focus{border-color:var(--acc);}
+select option{background:var(--card2);}
+
+.extra{margin-top:10px;display:none;gap:10px;flex-wrap:wrap;}
+
+.btnD{
+  height:36px;padding:0 24px;background:var(--acc);color:#fff;border:none;
+  border-radius:8px;font-size:.86rem;font-weight:600;cursor:pointer;
+  display:flex;align-items:center;gap:8px;white-space:nowrap;
+  margin-left:auto;flex-shrink:0;
+  transition:background .15s,box-shadow .15s,transform .1s;
+}
+.btnD:hover:not(:disabled){background:#2a6de8;box-shadow:0 0 24px var(--ag);}
+.btnD:active:not(:disabled){transform:scale(.97);}
+.btnD:disabled{opacity:.4;cursor:not-allowed;}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px;}
+.stat{
+  background:var(--card);border:1px solid var(--brd);border-radius:16px;
+  padding:20px 22px;display:flex;flex-direction:column;gap:8px;
+  position:relative;overflow:hidden;transition:border-color .35s,box-shadow .35s;
+}
+.stat::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;opacity:0;transition:opacity .35s;}
+.stat.lo{border-color:rgba(24,201,122,.3);box-shadow:0 0 32px var(--grg);}
+.stat.lo::after{background:var(--gr);opacity:1;}
+.stat.lr{border-color:rgba(240,80,80,.3); box-shadow:0 0 32px var(--rdg);}
+.stat.lr::after{background:var(--rd);opacity:1;}
+.stat.li{border-color:rgba(240,160,32,.3);box-shadow:0 0 32px var(--amg);}
+.stat.li::after{background:var(--am);opacity:1;}
+.sicon{font-size:.8rem;letter-spacing:.08em;font-weight:700;}
+.so .sicon{color:var(--gr);}
+.sr .sicon{color:var(--rd);}
+.si .sicon{color:var(--am);}
+.snum{font-size:2.4rem;font-weight:700;line-height:1;letter-spacing:-.04em;color:var(--txt);}
+.shnt{font-size:.7rem;color:var(--mute);}
+
+/* error */
+.err{background:rgba(240,80,80,.08);border:1px solid rgba(240,80,80,.25);border-radius:10px;padding:12px 16px;font-size:.82rem;color:#f87171;display:none;margin-bottom:14px;}
+
+/* progress */
+.pwrap{display:none;margin-bottom:14px;}
+.ppan{background:var(--panel);border:1px solid var(--brd);border-radius:14px;padding:14px 20px;}
+.prow{display:flex;justify-content:space-between;font-size:.74rem;color:var(--sub);margin-bottom:8px;}
+.bbg {background:var(--card2);border-radius:100px;height:4px;overflow:hidden;}
+.bfil{height:100%;border-radius:100px;background:linear-gradient(90deg,var(--acc),#7aa8ff);transition:width .4s ease;width:0;}
+.pitem{margin-top:7px;font-size:.7rem;color:var(--mute);font-family:'Consolas','Courier New',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* results */
+.results{display:none;}
+.rc{border-radius:12px;margin-bottom:10px;overflow:hidden;display:none;}
+.rco{background:rgba(24,201,122,.05); border:1px solid rgba(24,201,122,.18);}
+.rcr{background:rgba(240,80,80,.05);  border:1px solid rgba(240,80,80,.18);}
+.rci{background:rgba(240,160,32,.05); border:1px solid rgba(240,160,32,.18);}
+.rch{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.04);}
+.rct{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;}
+.rco .rct{color:var(--gr);} .rcr .rct{color:var(--rd);} .rci .rct{color:var(--am);}
+.rcb{font-size:.67rem;font-weight:600;padding:2px 8px;border-radius:100px;}
+.rco .rcb{background:rgba(24,201,122,.15);color:var(--gr);}
+.rcr .rcb{background:rgba(240,80,80,.15); color:var(--rd);}
+.rci .rcb{background:rgba(240,160,32,.15);color:var(--am);}
+.cpbtn{margin-left:auto;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--sub);border-radius:6px;padding:5px 13px;font-size:.72rem;cursor:pointer;transition:all .15s;}
+.cpbtn:hover{background:rgba(255,255,255,.1);color:var(--txt);}
+.cpbtn.ok{color:var(--gr);border-color:rgba(24,201,122,.3);}
+.rcbody{padding:12px 16px;font-family:'Consolas','Courier New',monospace;font-size:.76rem;color:var(--sub);line-height:1.75;word-break:break-all;}
+
+/* summary */
+.sum{display:none;padding:11px 16px;background:var(--panel);border:1px solid var(--brd);border-radius:10px;font-size:.78rem;color:var(--sub);margin-top:4px;}
+.sum b{color:var(--txt);}
+
+/* spinner */
+.spin{width:13px;height:13px;flex-shrink:0;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:sp .65s linear infinite;}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+@media(max-width:560px){
+  .ctrl{flex-direction:column;align-items:stretch;}
+  .btnD{margin-left:0;justify-content:center;}
+  .stats{grid-template-columns:1fr;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <span class="dot idle" id="dot"></span>
+    <span class="brand">SQL Kural Denetleyici</span>
+    <span class="lastrun" id="lr">Hiç çalıştırılmadı</span>
+  </div>
+
+  <div class="panel">
+    <div class="ctrl">
+      <div class="f f-p">
+        <span class="fl">Sağlayıcı</span>
+        <select id="prov" onchange="onP()">
+          <option value="claude">Claude</option>
+          <option value="openai">OpenAI</option>
+          <option value="qwen">Qwen</option>
+          <option value="ollama">Ollama</option>
+          <option value="custom">Özel</option>
+        </select>
+      </div>
+      <div class="f f-m">
+        <span class="fl">Model</span>
+        <select id="mdl" onchange="onM()"></select>
+      </div>
+      <div class="f f-k">
+        <span class="fl">API Key &nbsp;<span style="text-transform:none;font-weight:400">(boş → .env)</span></span>
+        <input type="password" id="apiKey" placeholder="sk-...">
+      </div>
+      <button class="btnD" id="btn" onclick="run()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.08-9.28"/></svg>
+        Denetle
+      </button>
+    </div>
+    <div class="extra" id="extra">
+      <div class="f" id="cmWrap" style="display:none;flex:1;min-width:180px">
+        <span class="fl">Model Adı</span>
+        <input type="text" id="cm" placeholder="llama3.2, mistral...">
+      </div>
+      <div class="f" id="buWrap" style="display:none;flex:2;min-width:240px">
+        <span class="fl">Base URL</span>
+        <input type="text" id="bu" placeholder="http://localhost:11434/v1">
+      </div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat so" id="co"><span class="sicon">✓ ONAY</span><span class="snum" id="no">—</span><span class="shnt" id="ho">Bekleniyor</span></div>
+    <div class="stat sr" id="cr"><span class="sicon">✗ RED</span> <span class="snum" id="nr">—</span><span class="shnt" id="hr">Bekleniyor</span></div>
+    <div class="stat si" id="ci"><span class="sicon">↩ İADE</span><span class="snum" id="ni">—</span><span class="shnt" id="hi">Bekleniyor</span></div>
+  </div>
+
+  <div class="err" id="err"></div>
+
+  <div class="pwrap" id="pw">
+    <div class="ppan">
+      <div class="prow"><span id="ptxt">Hazırlanıyor...</span><span id="ppct">0%</span></div>
+      <div class="bbg"><div class="bfil" id="bar"></div></div>
+      <div class="pitem" id="pitm"></div>
+    </div>
+  </div>
+
+  <div class="results" id="res">
+    <div class="rc rco" id="ro">
+      <div class="rch"><span class="rct">ONAY</span><span class="rcb" id="bo">0</span><button class="cpbtn" onclick="cp('o',this)">Kopyala</button></div>
+      <div class="rcbody" id="to"></div>
+    </div>
+    <div class="rc rcr" id="rr">
+      <div class="rch"><span class="rct">RED</span><span class="rcb" id="br">0</span><button class="cpbtn" onclick="cp('r',this)">Kopyala</button></div>
+      <div class="rcbody" id="tr"></div>
+    </div>
+    <div class="rc rci" id="ri">
+      <div class="rch"><span class="rct">İADE</span><span class="rcb" id="bi">0</span><button class="cpbtn" onclick="cp('i',this)">Kopyala</button></div>
+      <div class="rcbody" id="ti"></div>
+    </div>
+  </div>
+  <div class="sum" id="sum"></div>
+</div>
+
+<script>
+const ML={
+  claude:[{id:'claude-sonnet-4-6',n:'Claude Sonnet 4.6'},{id:'claude-opus-4-7',n:'Claude Opus 4.7'},{id:'claude-haiku-4-5-20251001',n:'Claude Haiku 4.5'}],
+  openai:[{id:'gpt-4o',n:'GPT-4o'},{id:'gpt-4o-mini',n:'GPT-4o Mini'},{id:'gpt-3.5-turbo',n:'GPT-3.5 Turbo'}],
+  qwen:  [{id:'qwen-max',n:'Qwen Max'},{id:'qwen-plus',n:'Qwen Plus'},{id:'qwen-turbo',n:'Qwen Turbo'}],
+  ollama:[{id:'llama3.2',n:'Llama 3.2'},{id:'llama3.1',n:'Llama 3.1'},{id:'mistral',n:'Mistral'},{id:'gemma2',n:'Gemma 2'},{id:'qwen2.5',n:'Qwen 2.5'},{id:'__custom__',n:'Diğer (manuel girin)'}],
+  custom:[{id:'__custom__',n:'Manuel girin'}],
+};
+const D={ONAY:[],RED:[],'İADE':[]};
+
+function onP(){
+  const p=document.getElementById('prov').value;
+  const s=document.getElementById('mdl');
+  s.innerHTML='';
+  (ML[p]||[]).forEach(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.n;s.appendChild(o);});
+  onM();
+  const b=p==='ollama'||p==='custom';
+  document.getElementById('buWrap').style.display=b?'flex':'none';
+  chk();
+}
+function onM(){
+  const c=document.getElementById('mdl').value==='__custom__';
+  document.getElementById('cmWrap').style.display=c?'flex':'none';
+  chk();
+}
+function chk(){
+  const a=['cmWrap','buWrap'].some(id=>document.getElementById(id).style.display!=='none');
+  document.getElementById('extra').style.display=a?'flex':'none';
+}
+function setDot(s){document.getElementById('dot').className='dot '+s;}
+function setErr(m){const e=document.getElementById('err');e.textContent=m;e.style.display=m?'block':'none';}
+function setPrg(c,t){
+  const p=t?Math.round(c/t*100):0;
+  document.getElementById('bar').style.width=p+'%';
+  document.getElementById('ptxt').textContent=c+' / '+t;
+  document.getElementById('ppct').textContent=p+'%';
+}
+function add(st,lb){
+  const IK=st==='İADE'?'İADE':st;
+  D[IK].push(lb);
+  const k=st==='ONAY'?'o':st==='RED'?'r':'i';
+  const ln=D[IK].length;
+  document.getElementById('n'+k).textContent=ln;
+  document.getElementById('b'+k).textContent=ln;
+  document.getElementById('t'+k).textContent=D[IK].join(', ');
+  document.getElementById('r'+k).style.display='block';
+  const lc={'o':'lo','r':'lr','i':'li'}[k];
+  const sc={'o':'so','r':'sr','i':'si'}[k];
+  document.getElementById('c'+k).className='stat '+sc+' '+lc;
+  const hints={ONAY:'kayıt onaylandı',RED:'kayıt reddedildi','İADE':'kayıt iade edildi'};
+  document.getElementById('h'+k).textContent=hints[IK];
+  document.getElementById('res').style.display='block';
+}
+function cp(k,btn){
+  const KEYS={o:'ONAY',r:'RED',i:'İADE'};
+  const txt=document.getElementById('t'+k).textContent;
+  navigator.clipboard.writeText(KEYS[k]+': '+txt).then(()=>{
+    btn.textContent='Kopyalandı ✓';btn.classList.add('ok');
+    setTimeout(()=>{btn.textContent='Kopyala';btn.classList.remove('ok');},2000);
+  });
+}
+async function run(){
+  setErr('');
+  const prov=document.getElementById('prov').value;
+  const model=document.getElementById('mdl').value;
+  const apiKey=document.getElementById('apiKey').value.trim()||null;
+  const baseUrl=document.getElementById('bu').value.trim()||null;
+  const cm=document.getElementById('cm').value.trim()||null;
+
+  D.ONAY=[];D.RED=[];D['İADE']=[];
+  ['o','r','i'].forEach(k=>{
+    document.getElementById('r'+k).style.display='none';
+    document.getElementById('t'+k).textContent='';
+    document.getElementById('n'+k).textContent='—';
+    document.getElementById('b'+k).textContent='0';
+  });
+  const hints2={o:'Bekleniyor',r:'Bekleniyor',i:'Bekleniyor'};
+  Object.entries(hints2).forEach(([k,v])=>document.getElementById('h'+k).textContent=v);
+  const sc2={o:'so',r:'sr',i:'si'};
+  ['o','r','i'].forEach(k=>document.getElementById('c'+k).className='stat '+sc2[k]);
+  document.getElementById('res').style.display='none';
+  document.getElementById('sum').style.display='none';
+  document.getElementById('pw').style.display='block';
+  document.getElementById('bar').style.width='0';
+  document.getElementById('ptxt').textContent='Bağlanıyor...';
+  document.getElementById('ppct').textContent='0%';
+  document.getElementById('pitm').textContent='';
+
+  const btn=document.getElementById('btn');
+  btn.disabled=true;
+  btn.innerHTML='<span class="spin"></span> Çalışıyor...';
+  setDot('running');
+
+  try{
+    const r=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({provider:prov,model,api_key:apiKey,base_url:baseUrl,custom_model_name:cm})});
+    if(!r.ok){const e=await r.json();throw new Error(e.error||'Sunucu hatası');}
+    const reader=r.body.getReader(),dec=new TextDecoder();
+    let buf='';
+    while(true){
+      const{done,value}=await reader.read();
+      if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      const lines=buf.split('\n');buf=lines.pop();
+      for(const ln of lines){
+        if(!ln.startsWith('data: '))continue;
+        const ev=JSON.parse(ln.slice(6));
+        if(ev.type==='start'){document.getElementById('ptxt').textContent='0 / '+ev.total;}
+        else if(ev.type==='progress'){setPrg(ev.current,ev.total);document.getElementById('pitm').textContent='↻  '+ev.label;}
+        else if(ev.type==='result'){setPrg(ev.current,ev.total);add(ev.status,ev.label);}
+        else if(ev.type==='done'){
+          setPrg(ev.total,ev.total);
+          document.getElementById('pitm').textContent='';
+          document.getElementById('ptxt').textContent='Tamamlandı';
+          const now=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+          document.getElementById('lr').textContent='Son güncelleme: '+now;
+          setDot('done');
+          const s=document.getElementById('sum');s.style.display='block';
+          s.innerHTML='<b>'+ev.total+'</b> kayıt işlendi — '+
+            '<span style="color:var(--gr)">ONAY: '+D.ONAY.length+'</span> · '+
+            '<span style="color:var(--rd)">RED: '+D.RED.length+'</span> · '+
+            '<span style="color:var(--am)">İADE: '+D['İADE'].length+'</span>';
+        }else if(ev.type==='error'){setErr(ev.message);setDot('idle');}
+      }
+    }
+  }catch(e){setErr('Hata: '+e.message);setDot('idle');}
+  finally{
+    btn.disabled=false;
+    btn.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.08-9.28"/></svg> Denetle';
+  }
+}
+onP();
+fetch('/api/config').then(r=>r.json()).then(c=>{
+  if(c.default_provider){document.getElementById('prov').value=c.default_provider;onP();}
+  if(c.default_model)document.getElementById('mdl').value=c.default_model;
+}).catch(()=>{});
+</script>
+</body>
+</html>

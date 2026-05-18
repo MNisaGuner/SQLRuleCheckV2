@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
 echo.
-echo  Gerekli Python paketleri yukleniyor...
+echo  Node.js bagimliliklari yukleniyor...
 echo.
 cd /d "%~dp0"
-pip install -r requirements.txt
+npm install
 echo.
-echo  Kurulum tamamlandi! start.bat ile uygulamayi calistirabilirsiniz.
+echo  Kurulum tamamlandi! start.bat ile calistirabilirsiniz.
 pause

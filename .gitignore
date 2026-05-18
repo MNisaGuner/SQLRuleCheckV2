@@ -1,6 +1,10 @@
 # Gizli bilgiler — ASLA push'lanmaz
 .env
 
+# Node.js
+node_modules/
+package-lock.json
+
 # Python cache
 __pycache__/
 *.py[cod]
