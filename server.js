@@ -61,7 +61,7 @@ async function runQuery() {
     port:     parseInt(process.env.DB_PORT || '1433'),
     database: process.env.DB_DATABASE || 'master',
     options: {
-      encrypt:               process.env.DB_ENCRYPT    !== 'false',
+      encrypt:                process.env.DB_ENCRYPT === 'true',
       trustServerCertificate: process.env.DB_TRUST_CERT !== 'false',
     },
     connectionTimeout: 30000,
