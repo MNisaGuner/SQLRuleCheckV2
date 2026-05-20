@@ -1,92 +1,105 @@
 # SQL Kural Denetleyici — Proje Notları
 
 ## Amaç
-MS SQL Server'daki bir sorguyu çalıştırıp her satırı AI modeli aracılığıyla
+MS SQL Server'daki bir SQL sorgusunu çalıştırıp her satırı AI modeli aracılığıyla
 `rules.txt` dosyasındaki kurallara göre **ONAY / RED / İADE** olarak sınıflandırmak.
+
+---
 
 ## Teknoloji Stack
 | Katman | Teknoloji |
 |---|---|
-| Backend | Python 3.10+ · FastAPI · Uvicorn |
-| Frontend | Vanilla HTML/CSS/JS (koyu tema, SSE ile canlı güncelleme) |
-| Veritabanı | MS SQL Server (pyodbc) |
-| AI Modeller | Claude (Anthropic) · OpenAI · Qwen · Ollama · Özel endpoint |
+| Backend | Node.js (>=18) · Express.js |
+| Frontend | Vanilla HTML/CSS/JS — koyu tema dashboard |
+| Veritabanı | MS SQL Server (`mssql` paketi) |
+| AI Modeller | Claude · OpenAI · Qwen · Ollama · Özel endpoint |
+| Canlı güncelleme | SSE (Server-Sent Events) |
+
+---
 
 ## Dosya Yapısı
 ```
 sql-rule-checker/
-├── main.py              ← FastAPI backend (SSE streaming)
-├── requirements.txt     ← Python bağımlılıkları
-├── .env.example         ← .env şablonu (kopyalayıp .env yapın)
-├── rules.txt            ← Denetim kuralları (siz doldurun)
-├── start.bat            ← Windows başlatma scripti
-├── install.bat          ← Paket kurulum scripti
-├── PROJECT_NOTES.md     ← Bu dosya
-└── static/
-    └── index.html       ← Tek sayfa frontend
+├── server.js          ← Express backend + SSE + model çağrıları
+├── package.json       ← Node.js bağımlılıkları
+├── .env.example       ← .env şablonu (kopyalayıp .env yap, doldur)
+├── .env               ← GİZLİ — git'e gitmez
+├── rules.txt          ← Denetim kuralları (sen doldur)
+├── .gitignore         ← node_modules ve .env hariç tutuluyor
+├── start.bat          ← Windows başlatma scripti
+├── install.bat        ← npm install scripti
+├── PROJECT_NOTES.md   ← Bu dosya
+└── public/
+    └── index.html     ← Dashboard arayüzü
 ```
+
+---
 
 ## Kurulum
 ```bash
 # 1. Bağımlılıkları kur
-pip install -r requirements.txt
+npm install
+# veya: install.bat
 
-# ya da Windows'ta:
-install.bat
-
-# 2. .env dosyasını oluştur
+# 2. .env dosyası oluştur
 copy .env.example .env
-# .env içindeki DB_ değerlerini doldurun
+# .env içindeki değerleri doldur (DB bilgileri, API key)
 
-# 3. rules.txt'i düzenle
-# İçine kurallarınızı yazın
+# 3. rules.txt içine kuralları yaz
 
 # 4. Uygulamayı başlat
-python main.py
-# ya da:
-start.bat
+node server.js
+# veya: start.bat
+# → http://localhost:3000
 ```
 
-## .env Yapılandırması
+---
+
+## .env Değişkenleri
 | Değişken | Açıklama |
 |---|---|
 | `DB_SERVER` | SQL Server adresi |
-| `DB_PORT` | Port (varsayılan 1433) |
+| `DB_PORT` | Port (varsayılan: 1433) |
 | `DB_DATABASE` | Veritabanı adı |
 | `DB_USERNAME` / `DB_PASSWORD` | SQL kimlik bilgileri |
-| `DB_TRUSTED_CONNECTION` | `yes` = Windows Auth |
-| `DB_DRIVER` | ODBC sürücü adı |
-| `SQL_QUERY` | Çalıştırılacak sorgu |
+| `DB_TRUSTED_CONNECTION` | `yes` → Windows Auth |
+| `DB_ENCRYPT` | Şifreleme (varsayılan: false) |
+| `DB_TRUST_CERT` | Sertifikaya güven (varsayılan: true) |
+| `SQL_QUERY` | Çalıştırılacak sorgu (UI'da görünmez, arka planda çalışır) |
 | `DEFAULT_PROVIDER` | Başlangıç model sağlayıcısı |
 | `DEFAULT_MODEL` | Başlangıç model ID'si |
 | `ANTHROPIC_API_KEY` | Claude API anahtarı |
 | `OPENAI_API_KEY` | OpenAI API anahtarı |
 | `QWEN_API_KEY` | Qwen API anahtarı |
+| `CUSTOM_BASE_URL` | Özel endpoint URL'si |
+| `PORT` | Sunucu portu (varsayılan: 3000) |
+
+---
 
 ## Desteklenen Modeller
-- **Claude** (Anthropic): claude-sonnet-4-6, claude-opus-4-7, claude-haiku-4-5
-- **OpenAI**: gpt-4o, gpt-4o-mini, gpt-3.5-turbo
-- **Qwen** (Alibaba DashScope): qwen-max, qwen-plus, qwen-turbo
-- **Ollama** (yerel): llama3.2, mistral, gemma2, qwen2.5 + manuel giriş
-- **Özel**: herhangi bir OpenAI uyumlu endpoint + manuel model adı
+| Sağlayıcı | Modeller |
+|---|---|
+| **Claude** (Anthropic) | claude-sonnet-4-6, claude-opus-4-7, claude-haiku-4-5 |
+| **OpenAI** | gpt-4o, gpt-4o-mini, gpt-3.5-turbo |
+| **Qwen** (Alibaba) | qwen-max, qwen-plus, qwen-turbo |
+| **Ollama** (yerel) | llama3.2, mistral, gemma2, qwen2.5 + manuel giriş |
+| **Özel** | Herhangi bir OpenAI uyumlu endpoint |
 
-## Model Değiştirme
-UI'daki "Sağlayıcı" ve "Model" dropdown'larından anlık değiştirebilirsiniz.
-Varsayılanı kalıcı değiştirmek için `.env` içindeki:
-```
-DEFAULT_PROVIDER=qwen
-DEFAULT_MODEL=qwen-plus
-```
-satırlarını güncelleyin.
+Model değiştirmek için UI'daki **Sağlayıcı** ve **Model** dropdown'larını kullan.
+Varsayılanı kalıcı değiştirmek için `.env` içindeki `DEFAULT_PROVIDER` ve `DEFAULT_MODEL` satırlarını güncelle.
+
+---
 
 ## SQL Sorgu Formatı
-Sorgunun şu kolonları döndürmesi beklenir:
-- `id` (veya `ID`)
+Sorgunun döndürmesi beklenen kolonlar:
+- `id`
 - `LocationName`
 - `SchemaName`
 - `TableName`
 
-Sonuç etiketi: `{id}-{LocationName}-{SchemaName}-{TableName}`
+Her satır için oluşturulan etiket: `{id}-{LocationName}-{SchemaName}-{TableName}`
+
+---
 
 ## Çıktı Formatı
 ```
@@ -94,19 +107,45 @@ ONAY: 1-Istanbul-dbo-Customers, 2-Ankara-staging-Orders
 RED:  3-Izmir-unknown-Test
 İADE: 4-Bursa--Products
 ```
-Her satırın sağında **Kopyala** butonu bulunur.
+Her grup için ayrı **Kopyala** butonu var.
+
+---
 
 ## API Endpoint'leri
 | Method | URL | Açıklama |
 |---|---|---|
-| GET | `/` | Frontend |
-| GET | `/api/config` | .env'den varsayılan ayarlar |
-| GET | `/api/models` | Desteklenen model listesi |
-| GET | `/api/rules` | rules.txt içeriği |
-| POST | `/api/run` | Sorgu çalıştır + kural denetle (SSE stream) |
+| `GET` | `/` | Frontend (dashboard) |
+| `GET` | `/api/config` | .env'den varsayılan ayarlar |
+| `GET` | `/api/models` | Desteklenen model listesi |
+| `GET` | `/api/rules` | rules.txt içeriği |
+| `POST` | `/api/run` | SQL çalıştır + kural denetle (SSE stream) |
 
-## Notlar
-- Model çağrıları **sıralı** yapılır (rate limit aşımını önlemek için).
-- Model yanıtı `ONAY/RED/İADE` dışında bir şey dönerse **İADE** atanır.
-- `rules.txt` boş veya yoksa uygulama hata verir.
-- Ollama için `base_url` varsayılanı `http://localhost:11434/v1`.
+---
+
+## Önemli Notlar
+- SQL sorgusu **sadece .env'den** okunur, arayüzde gösterilmez.
+- **Denetle** butonuna basılınca sorgu çalışır, her satır modele gönderilir.
+- Model çağrıları **sıralı** yapılır (rate limit aşımını önler).
+- Model yanıtı `ONAY/RED/İADE` dışında bir şey dönerse otomatik **İADE** atanır.
+- `rules.txt` boş veya yoksa uygulama hata mesajı gösterir.
+- `node_modules/` ve `.env` dosyası **git'e gitmez** (.gitignore ile korunur).
+
+---
+
+## GitHub
+Repo: https://github.com/MNisaGuner/SQLRuleCheck
+
+Başka bilgisayarda kullanmak için:
+```bash
+# ZIP ile aktarıldıysa:
+npm install
+copy .env.example .env   # doldurun
+node server.js
+
+# GitHub erişimi varsa:
+git clone https://github.com/MNisaGuner/SQLRuleCheck.git
+cd SQLRuleCheck
+npm install
+copy .env.example .env
+node server.js
+```
