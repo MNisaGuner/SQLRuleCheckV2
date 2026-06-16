@@ -127,7 +127,11 @@ select option{background:var(--card2);}
 .cpbtn{margin-left:auto;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--sub);border-radius:6px;padding:5px 13px;font-size:.72rem;cursor:pointer;transition:all .15s;}
 .cpbtn:hover{background:rgba(255,255,255,.1);color:var(--txt);}
 .cpbtn.ok{color:var(--gr);border-color:rgba(24,201,122,.3);}
-.rcbody{padding:12px 16px;font-family:'Consolas','Courier New',monospace;font-size:.76rem;color:var(--sub);line-height:1.75;word-break:break-all;}
+.rcbody{padding:12px 16px;font-size:.76rem;line-height:1.75;}
+.ritem{display:flex;flex-direction:column;gap:3px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.ritem:last-child{border-bottom:none;}
+.rlabel{font-family:'Consolas','Courier New',monospace;color:var(--txt);font-size:.76rem;font-weight:600;}
+.rreason{font-size:.71rem;color:var(--sub);padding-left:12px;line-height:1.5;}
 
 /* summary */
 .sum{display:none;padding:11px 16px;background:var(--panel);border:1px solid var(--brd);border-radius:10px;font-size:.78rem;color:var(--sub);margin-top:4px;}
@@ -169,7 +173,7 @@ select option{background:var(--card2);}
         <span class="fl">Model</span>
         <select id="mdl" onchange="onM()"></select>
       </div>
-      <div class="f f-k">
+      <div class="f f-k" style="display:none">
         <span class="fl">API Key &nbsp;<span style="text-transform:none;font-weight:400">(boş → .env)</span></span>
         <input type="password" id="apiKey" placeholder="sk-...">
       </div>
@@ -224,14 +228,8 @@ select option{background:var(--card2);}
 </div>
 
 <script>
-const ML={
-  claude:[{id:'claude-sonnet-4-6',n:'Claude Sonnet 4.6'},{id:'claude-opus-4-7',n:'Claude Opus 4.7'},{id:'claude-haiku-4-5-20251001',n:'Claude Haiku 4.5'}],
-  openai:[{id:'gpt-4o',n:'GPT-4o'},{id:'gpt-4o-mini',n:'GPT-4o Mini'},{id:'gpt-3.5-turbo',n:'GPT-3.5 Turbo'}],
-  qwen:  [{id:'qwen-max',n:'Qwen Max'},{id:'qwen-plus',n:'Qwen Plus'},{id:'qwen-turbo',n:'Qwen Turbo'}],
-  ollama:[{id:'llama3.2',n:'Llama 3.2'},{id:'llama3.1',n:'Llama 3.1'},{id:'mistral',n:'Mistral'},{id:'gemma2',n:'Gemma 2'},{id:'qwen2.5',n:'Qwen 2.5'},{id:'__custom__',n:'Diğer (manuel girin)'}],
-  custom:[{id:'__custom__',n:'Manuel girin'}],
-};
-const D={ONAY:[],RED:[],'İADE':[]};
+let ML={};
+const D={ONAY:[],RED:[],'İADE':[]};  // her item: {label, reason}
 
 function onP(){
   const p=document.getElementById('prov').value;
@@ -239,12 +237,12 @@ function onP(){
   s.innerHTML='';
   (ML[p]||[]).forEach(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.n;s.appendChild(o);});
   onM();
-  const b=p==='ollama'||p==='custom';
+  const b=false;
   document.getElementById('buWrap').style.display=b?'flex':'none';
   chk();
 }
 function onM(){
-  const c=document.getElementById('mdl').value==='__custom__';
+  const c=false;
   document.getElementById('cmWrap').style.display=c?'flex':'none';
   chk();
 }
@@ -260,28 +258,34 @@ function setPrg(c,t){
   document.getElementById('ptxt').textContent=c+' / '+t;
   document.getElementById('ppct').textContent=p+'%';
 }
-function add(st,lb){
-  const IK=st==='İADE'?'İADE':st;
-  D[IK].push(lb);
-  const k=st==='ONAY'?'o':st==='RED'?'r':'i';
-  const ln=D[IK].length;
-  document.getElementById('n'+k).textContent=ln;
-  document.getElementById('b'+k).textContent=ln;
-  document.getElementById('t'+k).textContent=D[IK].join(', ');
-  document.getElementById('r'+k).style.display='block';
-  const lc={'o':'lo','r':'lr','i':'li'}[k];
-  const sc={'o':'so','r':'sr','i':'si'}[k];
-  document.getElementById('c'+k).className='stat '+sc+' '+lc;
-  const hints={ONAY:'kayıt onaylandı',RED:'kayıt reddedildi','İADE':'kayıt iade edildi'};
-  document.getElementById('h'+k).textContent=hints[IK];
-  document.getElementById('res').style.display='block';
+function add(st, lb, reason) {
+  const IK = st === 'İADE' ? 'İADE' : st;
+  D[IK].push({ label: lb, reason: reason || '' });
+  const k = st === 'ONAY' ? 'o' : st === 'RED' ? 'r' : 'i';
+  const ln = D[IK].length;
+  document.getElementById('n' + k).textContent = ln;
+  document.getElementById('b' + k).textContent = ln;
+  document.getElementById('t' + k).innerHTML = D[IK].map(item =>
+    `<div class="ritem">
+      <span class="rlabel">${item.label}</span>
+      ${item.reason ? `<span class="rreason">→ ${item.reason}</span>` : ''}
+    </div>`
+  ).join('');
+  document.getElementById('r' + k).style.display = 'block';
+  const lc = { 'o': 'lo', 'r': 'lr', 'i': 'li' }[k];
+  const sc = { 'o': 'so', 'r': 'sr', 'i': 'si' }[k];
+  document.getElementById('c' + k).className = 'stat ' + sc + ' ' + lc;
+  const hints = { ONAY: 'kayıt onaylandı', RED: 'kayıt reddedildi', 'İADE': 'kayıt iade edildi' };
+  document.getElementById('h' + k).textContent = hints[IK];
+  document.getElementById('res').style.display = 'block';
 }
-function cp(k,btn){
-  const KEYS={o:'ONAY',r:'RED',i:'İADE'};
-  const txt=document.getElementById('t'+k).textContent;
-  navigator.clipboard.writeText(KEYS[k]+': '+txt).then(()=>{
-    btn.textContent='Kopyalandı ✓';btn.classList.add('ok');
-    setTimeout(()=>{btn.textContent='Kopyala';btn.classList.remove('ok');},2000);
+function cp(k, btn) {
+  const KEYS = { o: 'ONAY', r: 'RED', i: 'İADE' };
+  const items = D[KEYS[k]] || [];
+  const txt = items.map(item => item.reason ? `${item.label} → ${item.reason}` : item.label).join('\n');
+  navigator.clipboard.writeText(KEYS[k] + ':\n' + txt).then(() => {
+    btn.textContent = 'Kopyalandı ✓'; btn.classList.add('ok');
+    setTimeout(() => { btn.textContent = 'Kopyala'; btn.classList.remove('ok'); }, 2000);
   });
 }
 async function run(){
@@ -292,12 +296,12 @@ async function run(){
   const baseUrl=document.getElementById('bu').value.trim()||null;
   const cm=document.getElementById('cm').value.trim()||null;
 
-  D.ONAY=[];D.RED=[];D['İADE']=[];
-  ['o','r','i'].forEach(k=>{
-    document.getElementById('r'+k).style.display='none';
-    document.getElementById('t'+k).textContent='';
-    document.getElementById('n'+k).textContent='—';
-    document.getElementById('b'+k).textContent='0';
+  D.ONAY = []; D.RED = []; D['İADE'] = [];
+  ['o', 'r', 'i'].forEach(k => {
+    document.getElementById('r' + k).style.display = 'none';
+    document.getElementById('t' + k).innerHTML = '';
+    document.getElementById('n' + k).textContent = '—';
+    document.getElementById('b' + k).textContent = '0';
   });
   const hints2={o:'Bekleniyor',r:'Bekleniyor',i:'Bekleniyor'};
   Object.entries(hints2).forEach(([k,v])=>document.getElementById('h'+k).textContent=v);
@@ -332,7 +336,7 @@ async function run(){
         const ev=JSON.parse(ln.slice(6));
         if(ev.type==='start'){document.getElementById('ptxt').textContent='0 / '+ev.total;}
         else if(ev.type==='progress'){setPrg(ev.current,ev.total);document.getElementById('pitm').textContent='↻  '+ev.label;}
-        else if(ev.type==='result'){setPrg(ev.current,ev.total);add(ev.status,ev.label);}
+        else if(ev.type==='result'){setPrg(ev.current,ev.total);add(ev.status,ev.label,ev.reason);}
         else if(ev.type==='done'){
           setPrg(ev.total,ev.total);
           document.getElementById('pitm').textContent='';
@@ -354,11 +358,45 @@ async function run(){
     btn.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.08-9.28"/></svg> Denetle';
   }
 }
-onP();
-fetch('/api/config').then(r=>r.json()).then(c=>{
-  if(c.default_provider){document.getElementById('prov').value=c.default_provider;onP();}
-  if(c.default_model)document.getElementById('mdl').value=c.default_model;
-}).catch(()=>{});
+async function init() {
+  try {
+    const r = await fetch('/api/models');
+    const data = await r.json();
+    const provSelect = document.getElementById('prov');
+    provSelect.innerHTML = '';
+    ML = {};
+    for (const [providerKey, providerData] of Object.entries(data)) {
+      ML[providerKey] = providerData.models.map(m => ({ id: m.id, n: m.name }));
+      const opt = document.createElement('option');
+      opt.value = providerKey;
+      opt.textContent = providerData.name;
+      provSelect.appendChild(opt);
+    }
+  } catch (e) {
+    console.error('Modeller yüklenemedi:', e);
+    ML = {
+      claude:[{id:'claude-sonnet-4-6',n:'Claude Sonnet 4.6'},{id:'claude-opus-4-7',n:'Claude Opus 4.7'},{id:'claude-haiku-4-5-20251001',n:'Claude Haiku 4.5'}],
+      openai:[{id:'gpt-4o',n:'GPT-4o'},{id:'gpt-4o-mini',n:'GPT-4o Mini'},{id:'gpt-3.5-turbo',n:'GPT-3.5 Turbo'}],
+      qwen:  [{id:'qwen-max',n:'Qwen Max'},{id:'qwen-plus',n:'Qwen Plus'},{id:'qwen-turbo',n:'Qwen Turbo'}],
+      ollama:[{id:'llama3.2',n:'Llama 3.2'},{id:'llama3.1',n:'Llama 3.1'},{id:'mistral',n:'Mistral'},{id:'gemma2',n:'Gemma 2'},{id:'qwen2.5',n:'Qwen 2.5'},{id:'__custom__',n:'Diğer (manuel girin)'}],
+      custom:[{id:'__custom__',n:'Manuel girin'}],
+    };
+  }
+  onP();
+  try {
+    const r = await fetch('/api/config');
+    const c = await r.json();
+    if (c.default_provider) {
+      document.getElementById('prov').value = c.default_provider;
+      onP();
+    }
+    if (c.default_model) {
+      document.getElementById('mdl').value = c.default_model;
+      onM();
+    }
+  } catch(e){}
+}
+init();
 </script>
 </body>
 </html>

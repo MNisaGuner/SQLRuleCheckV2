@@ -1,5 +1,6 @@
 # Gizli bilgiler — ASLA push'lanmaz
 .env
+models.json
 
 # Node.js
 node_modules/

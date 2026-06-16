@@ -10,7 +10,7 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ─── Model listesi ────────────────────────────────────────────────────────────
-const MODELS = {
+const DEFAULT_MODELS = {
   claude: {
     name: 'Claude (Anthropic)',
     models: [
@@ -52,6 +52,18 @@ const MODELS = {
   },
 };
 
+function getModels() {
+  const p = path.join(__dirname, 'models.json');
+  if (fs.existsSync(p)) {
+    try {
+      return JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch (e) {
+      console.error('Error reading models.json:', e.message);
+    }
+  }
+  return DEFAULT_MODELS;
+}
+
 // ─── SQL Server sorgusu ───────────────────────────────────────────────────────
 async function runQuery() {
   const mssql = require('mssql');
@@ -69,7 +81,7 @@ async function runQuery() {
   };
 
   if (process.env.DB_TRUSTED_CONNECTION?.toLowerCase() === 'yes') {
-    cfg.authentication = { type: 'ntlm', options: { domain: process.env.DB_DOMAIN || '', userName: '', password: '' } };
+    cfg.options.trustedConnection = true;
   } else {
     cfg.user     = process.env.DB_USERNAME;
     cfg.password = process.env.DB_PASSWORD;
@@ -136,10 +148,16 @@ async function callModel(provider, modelId, prompt, apiKey, baseUrl) {
   return data.choices[0].message.content.trim().toUpperCase();
 }
 
-function classify(raw) {
-  if (raw.includes('ONAY')) return 'ONAY';
-  if (raw.includes('RED'))  return 'RED';
-  return 'İADE';
+function parseResponse(raw) {
+  const upper = raw.toUpperCase();
+  let status;
+  if (upper.includes('ONAY'))     status = 'ONAY';
+  else if (upper.includes('RED')) status = 'RED';
+  else                            status = 'İADE';
+
+  const m = raw.match(/GEREKÇE[:\s]+([\s\S]*)/i);
+  const reason = m ? m[1].trim() : '';
+  return { status, reason };
 }
 
 function getCol(row, ...names) {
@@ -153,7 +171,7 @@ function getCol(row, ...names) {
 }
 
 // ─── API ──────────────────────────────────────────────────────────────────────
-app.get('/api/models', (_req, res) => res.json(MODELS));
+app.get('/api/models', (_req, res) => res.json(getModels()));
 
 app.get('/api/config', (_req, res) => res.json({
   default_provider: process.env.DEFAULT_PROVIDER || 'claude',
@@ -169,6 +187,13 @@ app.get('/api/rules', (_req, res) => {
 // SSE: sorguyu çalıştır + her satırı modelle denetle
 app.post('/api/run', async (req, res) => {
   const { provider, model, api_key, base_url, custom_model_name } = req.body;
+
+  const modelsConfig = getModels();
+  const providerData = modelsConfig[provider];
+  const modelObj = providerData?.models.find(m => m.id === model);
+
+  const activeApiKey = modelObj?.apiKey || api_key;
+  const activeBaseUrl = modelObj?.apiBase || base_url;
 
   res.setHeader('Content-Type',      'text/event-stream');
   res.setHeader('Cache-Control',     'no-cache');
@@ -208,7 +233,10 @@ app.post('/api/run', async (req, res) => {
     const location = getCol(row, 'LocationName', 'LOCATIONNAME');
     const schema   = getCol(row, 'SchemaName',   'SCHEMANAME');
     const table    = getCol(row, 'TableName',    'TABLENAME');
-    const label    = `${id}-${location}-${schema}-${table}`;
+    const hasStd   = id || location || schema || table;
+    const label    = hasStd
+      ? `${id}-${location}-${schema}-${table}`
+      : `Kayit-${i + 1}`;
 
     send({ type: 'progress', current: i + 1, total, label });
 
@@ -224,23 +252,23 @@ ${rules}
 KAYIT:
 ${recordStr}
 
-Sadece şu üç karardan birini ver (başka hiçbir şey yazma):
-ONAY - Kayıt kurallara uygun
-RED - Kayıt kurallara aykırı
-İADE - Kayıt eksik veya düzeltilmesi gerekiyor
+Tam olarak aşağıdaki iki satır formatında cevap ver (başka hiçbir şey yazma):
+KARAR: [ONAY veya RED veya İADE]
+GEREKÇE: [Kararının kısa gerekçesi, 1-2 cümle]
 
 Cevap:`;
 
-    let status;
+    let status, reason = '';
     try {
-      const raw = await callModel(provider, modelId, prompt, api_key, base_url);
-      status    = classify(raw);
+      const raw = await callModel(provider, modelId, prompt, activeApiKey, activeBaseUrl);
+      ({ status, reason } = parseResponse(raw));
     } catch (e) {
       status = 'İADE';
+      reason = `Model hatası: ${e.message}`;
       send({ type: 'row_error', label, message: e.message, current: i + 1, total });
     }
 
-    send({ type: 'result', label, status, current: i + 1, total });
+    send({ type: 'result', label, status, reason, current: i + 1, total });
   }
 
   send({ type: 'done', total });

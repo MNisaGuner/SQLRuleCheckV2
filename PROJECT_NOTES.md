@@ -3,6 +3,7 @@
 ## Amaç
 MS SQL Server'daki bir SQL sorgusunu çalıştırıp her satırı AI modeli aracılığıyla
 `rules.txt` dosyasındaki kurallara göre **ONAY / RED / İADE** olarak sınıflandırmak.
+Her karar için modelin **neden** o kararı verdiği de ayrıca gösterilir.
 
 ---
 
@@ -22,6 +23,7 @@ MS SQL Server'daki bir SQL sorgusunu çalıştırıp her satırı AI modeli arac
 sql-rule-checker/
 ├── server.js          ← Express backend + SSE + model çağrıları
 ├── package.json       ← Node.js bağımlılıkları
+├── models.json        ← Aktif sağlayıcı/model listesi (DEFAULT_MODELS'ı ezer)
 ├── .env.example       ← .env şablonu (kopyalayıp .env yap, doldur)
 ├── .env               ← GİZLİ — git'e gitmez
 ├── rules.txt          ← Denetim kuralları (sen doldur)
@@ -58,11 +60,11 @@ node server.js
 ## .env Değişkenleri
 | Değişken | Açıklama |
 |---|---|
-| `DB_SERVER` | SQL Server adresi |
+| `DB_SERVER` | SQL Server adresi (örn: `SRVDEV\YAKUT`) |
 | `DB_PORT` | Port (varsayılan: 1433) |
 | `DB_DATABASE` | Veritabanı adı |
-| `DB_USERNAME` / `DB_PASSWORD` | SQL kimlik bilgileri |
-| `DB_TRUSTED_CONNECTION` | `yes` → Windows Auth |
+| `DB_TRUSTED_CONNECTION` | `yes` → Windows Auth (kullanıcı adı/parola gerekmez) |
+| `DB_USERNAME` / `DB_PASSWORD` | SQL kimlik bilgileri (`DB_TRUSTED_CONNECTION=no` ise) |
 | `DB_ENCRYPT` | Şifreleme (varsayılan: false) |
 | `DB_TRUST_CERT` | Sertifikaya güven (varsayılan: true) |
 | `SQL_QUERY` | Çalıştırılacak sorgu (UI'da görünmez, arka planda çalışır) |
@@ -72,11 +74,55 @@ node server.js
 | `OPENAI_API_KEY` | OpenAI API anahtarı |
 | `QWEN_API_KEY` | Qwen API anahtarı |
 | `CUSTOM_BASE_URL` | Özel endpoint URL'si |
+| `CUSTOM_API_KEY` | Özel endpoint API anahtarı |
 | `PORT` | Sunucu portu (varsayılan: 3000) |
+
+### Windows Auth Örneği (.env)
+```env
+DB_SERVER=SRVDEV\YAKUT
+DB_PORT=1433
+DB_DATABASE=DataGov
+DB_TRUSTED_CONNECTION=yes
+DB_ENCRYPT=false
+DB_TRUST_CERT=true
+```
+> Windows Auth kullanılırken `DB_USERNAME` ve `DB_PASSWORD` satırları boş bırakılabilir veya silinebilir.
+> Node.js sunucusu hangi Windows kullanıcısıyla çalışıyorsa o kullanıcının yetkisiyle bağlanır.
 
 ---
 
 ## Desteklenen Modeller
+
+### models.json ile Yönetim
+Model listesi `models.json` dosyasından okunur. Bu dosya varsa `server.js` içindeki
+varsayılan listeyi tamamen ezer. Dosya yoksa veya bozuksa varsayılan liste devreye girer.
+
+**Örnek models.json:**
+```json
+{
+  "claude": {
+    "name": "Claude (Anthropic)",
+    "models": [
+      { "id": "claude-sonnet-4-6", "name": "Claude Sonnet 4.6" }
+    ]
+  },
+  "custom": {
+    "name": "Özel (OpenAI Uyumlu)",
+    "models": [
+      {
+        "id": "/data/models--Qwen--Qwen3-235B-FP8",
+        "name": "Qwen3-235B KT",
+        "apiBase": "https://apisix-gateway-gpudtx.kuveytturk.com.tr/vllm-qwen3-235b-fp8/v1",
+        "apiKey": "dummy"
+      }
+    ]
+  }
+}
+```
+
+> `apiBase` ve `apiKey` alanları modele özgü tanımlanabilir; tanımlanırsa `.env`'deki genel ayarları ezer.
+
+### Varsayılan Desteklenen Sağlayıcılar (models.json yoksa)
 | Sağlayıcı | Modeller |
 |---|---|
 | **Claude** (Anthropic) | claude-sonnet-4-6, claude-opus-4-7, claude-haiku-4-5 |
@@ -85,29 +131,41 @@ node server.js
 | **Ollama** (yerel) | llama3.2, mistral, gemma2, qwen2.5 + manuel giriş |
 | **Özel** | Herhangi bir OpenAI uyumlu endpoint |
 
-Model değiştirmek için UI'daki **Sağlayıcı** ve **Model** dropdown'larını kullan.
-Varsayılanı kalıcı değiştirmek için `.env` içindeki `DEFAULT_PROVIDER` ve `DEFAULT_MODEL` satırlarını güncelle.
-
 ---
 
 ## SQL Sorgu Formatı
-Sorgunun döndürmesi beklenen kolonlar:
-- `id`
-- `LocationName`
-- `SchemaName`
-- `TableName`
 
-Her satır için oluşturulan etiket: `{id}-{LocationName}-{SchemaName}-{TableName}`
+Sorgu herhangi bir formatta olabilir. Dönen kolonlar şunlara göre davranır:
+
+- Eğer `id`, `LocationName`, `SchemaName`, `TableName` kolonları varsa → etiket bu kolonlardan oluşur.
+- Bu kolonlar yoksa (örn: sadece `ScriptText` döndürülüyorsa) → etiket `Kayit-1`, `Kayit-2` şeklinde oluşturulur.
+
+Her satırın tüm kolonu içeriği AI modeline gönderilir.
 
 ---
 
-## Çıktı Formatı
+## Karar + Gerekçe Formatı
+
+AI modeline her kayıt için şu formatta yanıt vermesi istenir:
+
 ```
-ONAY: 1-Istanbul-dbo-Customers, 2-Ankara-staging-Orders
-RED:  3-Izmir-unknown-Test
-İADE: 4-Bursa--Products
+KARAR: [ONAY veya RED veya İADE]
+GEREKÇE: [Kararının kısa gerekçesi, 1-2 cümle]
 ```
-Her grup için ayrı **Kopyala** butonu var.
+
+Arayüzde her kayıt şu şekilde görünür:
+
+```
+✓ ONAY
+  Kayit-1
+    → Tüm alanlar dolu ve kurallara uygun.
+
+↩ İADE
+  Kayit-3
+    → ScriptText alanı boş bırakılmış, içerik eksik.
+```
+
+Kopyala butonuna basıldığında etiket ve gerekçe birlikte kopyalanır.
 
 ---
 
@@ -116,7 +174,7 @@ Her grup için ayrı **Kopyala** butonu var.
 |---|---|---|
 | `GET` | `/` | Frontend (dashboard) |
 | `GET` | `/api/config` | .env'den varsayılan ayarlar |
-| `GET` | `/api/models` | Desteklenen model listesi |
+| `GET` | `/api/models` | models.json veya varsayılan model listesi |
 | `GET` | `/api/rules` | rules.txt içeriği |
 | `POST` | `/api/run` | SQL çalıştır + kural denetle (SSE stream) |
 
@@ -126,7 +184,7 @@ Her grup için ayrı **Kopyala** butonu var.
 - SQL sorgusu **sadece .env'den** okunur, arayüzde gösterilmez.
 - **Denetle** butonuna basılınca sorgu çalışır, her satır modele gönderilir.
 - Model çağrıları **sıralı** yapılır (rate limit aşımını önler).
-- Model yanıtı `ONAY/RED/İADE` dışında bir şey dönerse otomatik **İADE** atanır.
+- Model yanıtı `ONAY/RED/İADE` içermiyorsa otomatik **İADE** atanır.
 - `rules.txt` boş veya yoksa uygulama hata mesajı gösterir.
 - `node_modules/` ve `.env` dosyası **git'e gitmez** (.gitignore ile korunur).
 
@@ -137,15 +195,29 @@ Repo: https://github.com/MNisaGuner/SQLRuleCheck
 
 Başka bilgisayarda kullanmak için:
 ```bash
-# ZIP ile aktarıldıysa:
-npm install
-copy .env.example .env   # doldurun
-node server.js
-
-# GitHub erişimi varsa:
+# GitHub'dan klonla:
 git clone https://github.com/MNisaGuner/SQLRuleCheck.git
 cd SQLRuleCheck
 npm install
+
+# .env dosyasını oluştur ve doldur:
 copy .env.example .env
+# Not: .env git'e gitmez, elle doldurman gerekir
+
+# Başlat:
 node server.js
+# → http://localhost:3000
+```
+
+### .env'de Doldurulması Gereken Alanlar (diğer PC)
+```env
+DB_SERVER=SRVDEV\YAKUT
+DB_PORT=1433
+DB_DATABASE=DataGov
+DB_TRUSTED_CONNECTION=yes
+SQL_QUERY=SELECT T7.ScriptText FROM ...  ← tam sorguyu buraya yapıştır
+DEFAULT_PROVIDER=custom
+DEFAULT_MODEL=/data/models--Qwen--Qwen3-235B-FP8
+CUSTOM_BASE_URL=https://apisix-gateway-gpudtx.kuveytturk.com.tr/vllm-qwen3-235b-fp8/v1
+CUSTOM_API_KEY=dummy
 ```
